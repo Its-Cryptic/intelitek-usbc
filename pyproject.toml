@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "usbc"
+version = "0.1.0"
+description = "Python interface to Intelitek USB robot controllers (USBC.dll), e.g. the ASRS-2x36"
+requires-python = ">=3.8"
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["src"]
