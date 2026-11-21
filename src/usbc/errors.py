@@ -11,3 +11,7 @@ class CallFailed(USBCError):
 
 class Timeout(USBCError):
     """The controller did not report completion in time."""
+
+
+class ConfigNotFound(USBCError):
+    """USBC.INI is not where the DLL looks for it (next to python.exe)."""

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import shutil
 import sys
 import time
 from ctypes import c_void_p
@@ -9,7 +10,7 @@ from types import TracebackType
 from typing import Any, Callable, Dict, List, Literal, Optional, Type
 
 from . import _dll
-from .errors import CallFailed, Timeout
+from .errors import CallFailed, ConfigNotFound, Timeout
 
 SCORBASE_BIN = r"C:\Intelitek\SCORBASE\BIN"
 ASRS2_36 = 236
@@ -17,6 +18,32 @@ ASRS2_36 = 236
 Mode = Literal["default", "online", "sim", "offline"]
 
 _MODES: Dict[str, int] = {"default": 0, "online": 1, "sim": 2, "offline": 3}
+
+
+def config_dir() -> str:
+    return os.path.dirname(sys.executable)
+
+
+def _ini_value(key: str, ini: str = "USBC.INI") -> Optional[str]:
+    try:
+        with open(os.path.join(config_dir(), ini), encoding="latin-1") as f:
+            for line in f:
+                name, sep, value = line.partition("=")
+                if sep and name.strip().lower() == key.lower():
+                    return value.split("//")[0].strip()
+    except OSError:
+        pass
+    return None
+
+
+def setup_config(scorbase_bin: str = SCORBASE_BIN) -> str:
+    target = config_dir()
+    for name in os.listdir(scorbase_bin):
+        if name.lower().endswith(".ini"):
+            shutil.copy2(os.path.join(scorbase_bin, name), target)
+    shutil.copytree(os.path.join(scorbase_bin, "Par"), os.path.join(target, "Par"),
+                    dirs_exist_ok=True)
+    return target
 
 
 class Controller:
@@ -33,6 +60,9 @@ class Controller:
                  dll_dir: str = SCORBASE_BIN, timeout: float = 30) -> None:
         if sys.platform != "win32" or ctypes.sizeof(c_void_p) != 4:
             raise OSError("USBC.dll needs Windows and 32-bit Python (py -3-32).")
+        if not os.path.exists(os.path.join(config_dir(), "USBC.INI")):
+            raise ConfigNotFound(
+                f"No USBC.INI in {config_dir()}. Run usbc.setup_config() once.")
         if mode not in _MODES:
             raise ValueError(f"mode must be one of {list(_MODES)}")
 
@@ -48,7 +78,12 @@ class Controller:
         ok = self._f.Initialization(_MODES[mode], system_type, init_cb, None)
         if not ok:
             os.chdir(self._previous_cwd)
-            raise CallFailed(f"Initialization failed (mode={mode}, system type={system_type}).")
+            raise CallFailed(
+                f"Initialization failed (mode={mode}, system type={system_type}). "
+                f"USBC.INI in {config_dir()} loads ConfigFile={_ini_value('ConfigFile')!r}; "
+                "it must be the configuration for this system type "
+                "(ASRS2_36CONF.INI for the ASRS-2x36). "
+                f"Details may be in {os.path.join(config_dir(), 'USBC.LOG')}")
         self._open = True
         self._wait(lambda: self._init_done, timeout, "initialization")
 
