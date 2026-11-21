@@ -5,9 +5,10 @@ import os
 import shutil
 import sys
 import time
-from ctypes import c_void_p
+from ctypes import byref, c_void_p
 from types import TracebackType
-from typing import Any, Callable, Dict, List, Literal, Optional, Type
+from typing import (Any, Callable, Dict, List, Literal, NamedTuple, Optional,
+                    Type)
 
 from . import _dll
 from .errors import CallFailed, ConfigNotFound, Timeout
@@ -18,6 +19,13 @@ ASRS2_36 = 236
 Mode = Literal["default", "online", "sim", "offline"]
 
 _MODES: Dict[str, int] = {"default": 0, "online": 1, "sim": 2, "offline": 3}
+_MODE_NAMES: Dict[int, str] = {0: "transition", 1: "online", 2: "sim", 3: "offline"}
+
+
+class Position(NamedTuple):
+    encoders: List[int]   # encoder counts, one per robot axis
+    joints: List[int]     # joint values, one per robot axis
+    xyz: List[int]        # x, y, z, pitch, roll
 
 
 def config_dir() -> str:
@@ -51,10 +59,12 @@ class Controller:
 
     Example:
         with Controller(mode="sim") as asrs:
-            print("initialized")
+            print(asrs.position().joints)
 
     mode: "sim" (no hardware), "online" (real controller), "offline"
     """
+
+    num_axes: int
 
     def __init__(self, mode: Mode = "sim", system_type: int = ASRS2_36,
                  dll_dir: str = SCORBASE_BIN, timeout: float = 30) -> None:
@@ -73,6 +83,7 @@ class Controller:
         self._callbacks: List[Any] = []
         self._init_done = False
         self._open = False
+        self.num_axes = 4
 
         init_cb = self._cb(_dll.VoidPtrFn(self._on_init))
         ok = self._f.Initialization(_MODES[mode], system_type, init_cb, None)
@@ -105,6 +116,26 @@ class Controller:
         self.close()
         return False
 
+    # ---------------------------------------------------------------- status
+    @property
+    def mode(self) -> str:
+        return _MODE_NAMES.get(int(self._f.GetMode()), "unknown")
+
+    @property
+    def online(self) -> bool:
+        return bool(self._f.IsOnLineOk())
+
+    @property
+    def emergency(self) -> bool:
+        return bool(self._f.IsEmergency())
+
+    def position(self) -> Position:
+        enc, jnt, xyz = _dll.RobotData(), _dll.RobotData(), _dll.RobotData()
+        self._check(self._f.GetCurrentPosition(byref(enc), byref(jnt), byref(xyz)),
+                    "GetCurrentPosition")
+        n = self.num_axes
+        return Position(list(enc)[:n], list(jnt)[:n], list(xyz)[:5])
+
     # ------------------------------------------------------------- internals
     def _cb(self, fn: Any) -> c_void_p:
         self._callbacks.append(fn)
@@ -127,3 +158,7 @@ class Controller:
             if time.time() > end:
                 raise Timeout(f"timed out after {timeout} s waiting for {what}")
             self._pump(0.02)
+
+    def _check(self, ok: int, what: str) -> None:
+        if not ok:
+            raise CallFailed(f"{what} failed")

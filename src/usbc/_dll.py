@@ -7,6 +7,9 @@ from ctypes import (CFUNCTYPE, POINTER, Structure, c_int, c_long, c_short,
                     c_ulong, c_void_p)
 from types import SimpleNamespace
 
+TOTAL_AXES = 8
+RobotData = c_long * TOTAL_AXES
+
 VoidPtrFn = CFUNCTYPE(None, c_void_p)               # init end, errors
 
 
@@ -17,6 +20,10 @@ FUNCTIONS: Dict[str, Tuple[str, Any, List[Any]]] = {
     "Initialization":     ("?Initialization@@YAHFFP6AXPAX@Z1@Z", c_int, [c_short, c_short, CB, CB]),
     "CloseUSBC":          ("?CloseUSBC@@YAXXZ", None, []),
     "GetVersion":         ("?GetVersion@@YAHPAK@Z", c_int, [P(c_ulong)]),
+    "GetMode":            ("?GetMode@@YAFXZ", c_short, []),
+    "IsOnLineOk":         ("?IsOnLineOk@@YAHXZ", c_int, []),
+    "IsEmergency":        ("?IsEmergency@@YAHXZ", c_int, []),
+    "GetCurrentPosition": ("?GetCurrentPosition@@YAHPAY07J00@Z", c_int, [P(RobotData)] * 3),
 }
 
 
