@@ -7,11 +7,11 @@ import sys
 import time
 from ctypes import byref, c_void_p
 from types import TracebackType
-from typing import (Any, Callable, Dict, List, Literal, NamedTuple, Optional,
-                    Type, TypedDict)
+from typing import (Any, Callable, Dict, List, Literal, NamedTuple, NoReturn,
+                    Optional, Type, TypedDict)
 
 from . import _dll
-from .errors import CallFailed, ConfigNotFound, Timeout
+from .errors import CallFailed, ConfigNotFound, ControllerError, Timeout
 
 SCORBASE_BIN = r"C:\Intelitek\SCORBASE\BIN"
 ASRS2_36 = 236
@@ -75,6 +75,7 @@ class Controller:
 
     num_axes: int
     config: ControllerConfig
+    errors: List[ControllerError]
 
     def __init__(self, mode: Mode = "sim", system_type: int = ASRS2_36,
                  dll_dir: str = SCORBASE_BIN, timeout: float = 30) -> None:
@@ -90,16 +91,18 @@ class Controller:
         os.chdir(dll_dir)
         self._f: Any = _dll.load(os.path.join(dll_dir, "USBC.dll"))
         self.mode_requested: Mode = mode
+        self.errors = []
         self._callbacks: List[Any] = []
         self._init_done = False
         self._open = False
         self.num_axes = 4
 
         init_cb = self._cb(_dll.VoidPtrFn(self._on_init))
-        ok = self._f.Initialization(_MODES[mode], system_type, init_cb, None)
+        error_cb = self._cb(_dll.VoidPtrFn(self._on_error))
+        ok = self._f.Initialization(_MODES[mode], system_type, init_cb, error_cb)
         if not ok:
             os.chdir(self._previous_cwd)
-            raise CallFailed(
+            self._raise_last_error(
                 f"Initialization failed (mode={mode}, system type={system_type}). "
                 f"USBC.INI in {config_dir()} loads ConfigFile={_ini_value('ConfigFile')!r}; "
                 "it must be the configuration for this system type "
@@ -166,6 +169,12 @@ class Controller:
     def _on_init(self, _: Any) -> None:
         self._init_done = True
 
+    def _on_error(self, ptr: Optional[int]) -> None:
+        if ptr:
+            info = ctypes.cast(ptr, ctypes.POINTER(_dll.ErrorInfo)).contents
+            self.errors.append(ControllerError(
+                info.lNumber, ord(info.cAxis), info.cOptional.decode("ascii", "replace")))
+
     def _pump(self, seconds: float) -> None:
         end = time.time() + seconds
         while True:
@@ -175,12 +184,21 @@ class Controller:
             time.sleep(0.005)
 
     def _wait(self, done: Callable[[], bool], timeout: float, what: str) -> None:
+        errors_before = len(self.errors)
         end = time.time() + timeout
         while not done():
+            if len(self.errors) > errors_before:
+                raise self.errors[-1]
             if time.time() > end:
                 raise Timeout(f"timed out after {timeout} s waiting for {what}")
             self._pump(0.02)
 
     def _check(self, ok: int, what: str) -> None:
         if not ok:
-            raise CallFailed(f"{what} failed")
+            self._raise_last_error(f"{what} failed")
+
+    def _raise_last_error(self, message: str) -> NoReturn:
+        self._pump(0.1)  # let any error callback arrive first
+        if self.errors:
+            raise CallFailed(f"{message}: {self.errors[-1]}")
+        raise CallFailed(message)

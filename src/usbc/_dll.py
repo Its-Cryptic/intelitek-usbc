@@ -13,6 +13,12 @@ RobotData = c_long * TOTAL_AXES
 VoidPtrFn = CFUNCTYPE(None, c_void_p)               # init end, errors
 
 
+class ErrorInfo(Structure):        # Extern.h (ANSI build: TCHAR is char)
+    _fields_ = [("lNumber", c_long), ("cAxis", c_char),
+                ("ulReserved1", c_ulong), ("ulReserved2", c_ulong),
+                ("cOptional", c_char * 81)]
+
+
 class ConfigData(Structure):       # USBCDEF.h
     _fields_ = [("m_sMode", c_short), ("m_sType", c_short * TOTAL_AXES),
                 ("m_szUSBC_SoftVer", c_char * 24), ("m_sContrType", c_short),
