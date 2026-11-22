@@ -4,7 +4,7 @@ import ctypes
 import os
 from typing import Any, Dict, List, Tuple
 from ctypes import (CFUNCTYPE, POINTER, Structure, c_char, c_int, c_long,
-                    c_short, c_ulong, c_void_p)
+                    c_short, c_ubyte, c_ulong, c_void_p)
 from types import SimpleNamespace
 
 TOTAL_AXES = 8
@@ -42,6 +42,9 @@ FUNCTIONS: Dict[str, Tuple[str, Any, List[Any]]] = {
     "IsOnLineOk":         ("?IsOnLineOk@@YAHXZ", c_int, []),
     "IsEmergency":        ("?IsEmergency@@YAHXZ", c_int, []),
     "GetCurrentPosition": ("?GetCurrentPosition@@YAHPAY07J00@Z", c_int, [P(RobotData)] * 3),
+    "Control":            ("?Control@@YAHEH@Z", c_int, [c_ubyte, c_int]),
+    "Stop":               ("?Stop@@YAHE@Z", c_int, [c_ubyte]),
+    "Speed":              ("?Speed@@YAHEJ@Z", c_int, [c_ubyte, c_long]),
 }
 
 

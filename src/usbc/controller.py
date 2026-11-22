@@ -11,7 +11,8 @@ from typing import (Any, Callable, Dict, List, Literal, NamedTuple, NoReturn,
                     Optional, Type, TypedDict)
 
 from . import _dll
-from .errors import CallFailed, ConfigNotFound, ControllerError, Timeout
+from .errors import (CallFailed, ConfigNotFound, ControllerError,
+                     MotionNotAllowed, Timeout)
 
 SCORBASE_BIN = r"C:\Intelitek\SCORBASE\BIN"
 ASRS2_36 = 236
@@ -20,6 +21,7 @@ Mode = Literal["default", "online", "sim", "offline"]
 
 _MODES: Dict[str, int] = {"default": 0, "online": 1, "sim": 2, "offline": 3}
 _MODE_NAMES: Dict[int, str] = {0: "transition", 1: "online", 2: "sim", 3: "offline"}
+_ROBOT, _ALL = ord("A"), ord("&")
 
 
 class Position(NamedTuple):
@@ -68,17 +70,21 @@ class Controller:
 
     Example:
         with Controller(mode="sim") as asrs:
+            asrs.control_on()
             print(asrs.position().joints)
 
     mode: "sim" (no hardware), "online" (real controller), "offline"
+    allow_motion:  must be True to move the real robot in online mode
     """
 
     num_axes: int
     config: ControllerConfig
     errors: List[ControllerError]
+    allow_motion: bool
 
     def __init__(self, mode: Mode = "sim", system_type: int = ASRS2_36,
-                 dll_dir: str = SCORBASE_BIN, timeout: float = 30) -> None:
+                 allow_motion: bool = False, dll_dir: str = SCORBASE_BIN,
+                 timeout: float = 30) -> None:
         if sys.platform != "win32" or ctypes.sizeof(c_void_p) != 4:
             raise OSError("USBC.dll needs Windows and 32-bit Python (py -3-32).")
         if not os.path.exists(os.path.join(config_dir(), "USBC.INI")):
@@ -91,6 +97,7 @@ class Controller:
         os.chdir(dll_dir)
         self._f: Any = _dll.load(os.path.join(dll_dir, "USBC.dll"))
         self.mode_requested: Mode = mode
+        self.allow_motion = allow_motion or mode != "online"
         self.errors = []
         self._callbacks: List[Any] = []
         self._init_done = False
@@ -125,12 +132,16 @@ class Controller:
 
     # ------------------------------------------------------------- lifecycle
     def close(self) -> None:
-        """Release the controller."""
+        """Stop motion, turn control off and release the controller."""
         if not self._open:
             return
-        self._f.CloseUSBC()
-        self._open = False
-        os.chdir(self._previous_cwd)
+        try:
+            self._f.Stop(_ALL)
+            self._f.Control(_ALL, 0)
+        finally:
+            self._f.CloseUSBC()
+            self._open = False
+            os.chdir(self._previous_cwd)
 
     def __enter__(self) -> Controller:
         return self
@@ -160,6 +171,24 @@ class Controller:
                     "GetCurrentPosition")
         n = self.num_axes
         return Position(list(enc)[:n], list(jnt)[:n], list(xyz)[:5])
+
+    # --------------------------------------------------------------- control
+    def control_on(self) -> None:
+        self._require_motion()
+        self._check(self._f.Control(_ALL, 1), "Control on")
+        self.wait(0.2)
+
+    def control_off(self) -> None:
+        self._check(self._f.Control(_ALL, 0), "Control off")
+
+    def stop(self) -> None:
+        self._f.Stop(_ALL)
+
+    def speed(self, percent: float) -> None:
+        self._check(self._f.Speed(_ROBOT, max(1, min(100, int(percent)))), "Speed")
+
+    def wait(self, seconds: float) -> None:
+        self._pump(seconds)
 
     # ------------------------------------------------------------- internals
     def _cb(self, fn: Any) -> c_void_p:
@@ -192,6 +221,12 @@ class Controller:
             if time.time() > end:
                 raise Timeout(f"timed out after {timeout} s waiting for {what}")
             self._pump(0.02)
+
+    def _require_motion(self) -> None:
+        if not self.allow_motion:
+            raise MotionNotAllowed(
+                "Motion on the real robot needs Controller(..., allow_motion=True), "
+                "permission, and someone at the emergency stop.")
 
     def _check(self, ok: int, what: str) -> None:
         if not ok:

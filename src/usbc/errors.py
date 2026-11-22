@@ -44,5 +44,9 @@ class Timeout(USBCError):
     """The controller did not report completion in time."""
 
 
+class MotionNotAllowed(USBCError):
+    """A motion command was refused because allow_motion is False."""
+
+
 class ConfigNotFound(USBCError):
     """USBC.INI is not where the DLL looks for it (next to python.exe)."""
