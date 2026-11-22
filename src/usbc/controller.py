@@ -8,7 +8,7 @@ import time
 from ctypes import byref, c_void_p
 from types import TracebackType
 from typing import (Any, Callable, Dict, List, Literal, NamedTuple, Optional,
-                    Type)
+                    Type, TypedDict)
 
 from . import _dll
 from .errors import CallFailed, ConfigNotFound, Timeout
@@ -26,6 +26,15 @@ class Position(NamedTuple):
     encoders: List[int]   # encoder counts, one per robot axis
     joints: List[int]     # joint values, one per robot axis
     xyz: List[int]        # x, y, z, pitch, roll
+
+
+class ControllerConfig(TypedDict):
+    controller_type: int
+    axes_total: int
+    robot_axes: int
+    digital_inputs: int
+    digital_outputs: int
+    firmware: str
 
 
 def config_dir() -> str:
@@ -65,6 +74,7 @@ class Controller:
     """
 
     num_axes: int
+    config: ControllerConfig
 
     def __init__(self, mode: Mode = "sim", system_type: int = ASRS2_36,
                  dll_dir: str = SCORBASE_BIN, timeout: float = 30) -> None:
@@ -97,6 +107,18 @@ class Controller:
                 f"Details may be in {os.path.join(config_dir(), 'USBC.LOG')}")
         self._open = True
         self._wait(lambda: self._init_done, timeout, "initialization")
+
+        config = _dll.ConfigData()
+        self._f.GetConfig(byref(config))
+        self.num_axes = int(config.m_sAxes[0] or config.m_sNumOfAxes or 4)
+        self.config = {
+            "controller_type": int(config.m_sContrType),
+            "axes_total": int(config.m_sNumOfAxes),
+            "robot_axes": self.num_axes,
+            "digital_inputs": int(config.m_sNumDIn),
+            "digital_outputs": int(config.m_sNumDOut),
+            "firmware": config.m_szUSBC_SoftVer.decode("ascii", "replace"),
+        }
 
     # ------------------------------------------------------------- lifecycle
     def close(self) -> None:

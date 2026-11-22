@@ -1,9 +1,9 @@
 """usbc: a Python interface to Intelitek USB robot controllers (USBC.dll)."""
-from .controller import (ASRS2_36, SCORBASE_BIN, Controller, Mode, Position,
-                         config_dir, setup_config)
+from .controller import (ASRS2_36, SCORBASE_BIN, Controller, ControllerConfig,
+                         Mode, Position, config_dir, setup_config)
 from .errors import CallFailed, ConfigNotFound, Timeout, USBCError
 
 __version__ = "0.1.0"
-__all__ = ["Controller", "Mode", "Position", "setup_config",
-           "config_dir", "ASRS2_36", "SCORBASE_BIN", "USBCError",
-           "CallFailed", "Timeout", "ConfigNotFound"]
+__all__ = ["Controller", "ControllerConfig", "Mode", "Position",
+           "setup_config", "config_dir", "ASRS2_36", "SCORBASE_BIN",
+           "USBCError", "CallFailed", "Timeout", "ConfigNotFound"]

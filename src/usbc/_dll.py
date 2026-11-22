@@ -3,14 +3,25 @@ from __future__ import annotations
 import ctypes
 import os
 from typing import Any, Dict, List, Tuple
-from ctypes import (CFUNCTYPE, POINTER, Structure, c_int, c_long, c_short,
-                    c_ulong, c_void_p)
+from ctypes import (CFUNCTYPE, POINTER, Structure, c_char, c_int, c_long,
+                    c_short, c_ulong, c_void_p)
 from types import SimpleNamespace
 
 TOTAL_AXES = 8
 RobotData = c_long * TOTAL_AXES
 
 VoidPtrFn = CFUNCTYPE(None, c_void_p)               # init end, errors
+
+
+class ConfigData(Structure):       # USBCDEF.h
+    _fields_ = [("m_sMode", c_short), ("m_sType", c_short * TOTAL_AXES),
+                ("m_szUSBC_SoftVer", c_char * 24), ("m_sContrType", c_short),
+                ("m_sAxes", c_short * 3), ("m_sPoints", c_short * 3),
+                ("m_sNumOfAxes", c_short), ("m_sGripper", c_short),
+                ("m_sNumDIn", c_short), ("m_sNumDOut", c_short),
+                ("m_sNumAIn", c_short), ("m_sNumAOut", c_short),
+                ("m_sGripperRange", c_short),
+                ("m_szDeviceID1", c_char * 16), ("m_szDeviceID2", c_char * 16)]
 
 
 P = POINTER
@@ -20,6 +31,7 @@ FUNCTIONS: Dict[str, Tuple[str, Any, List[Any]]] = {
     "Initialization":     ("?Initialization@@YAHFFP6AXPAX@Z1@Z", c_int, [c_short, c_short, CB, CB]),
     "CloseUSBC":          ("?CloseUSBC@@YAXXZ", None, []),
     "GetVersion":         ("?GetVersion@@YAHPAK@Z", c_int, [P(c_ulong)]),
+    "GetConfig":          ("?GetConfig@@YAHAAVConfigData@@@Z", c_int, [P(ConfigData)]),
     "GetMode":            ("?GetMode@@YAFXZ", c_short, []),
     "IsOnLineOk":         ("?IsOnLineOk@@YAHXZ", c_int, []),
     "IsEmergency":        ("?IsEmergency@@YAHXZ", c_int, []),
