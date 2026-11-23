@@ -21,6 +21,7 @@ Mode = Literal["default", "online", "sim", "offline"]
 
 _MODES: Dict[str, int] = {"default": 0, "online": 1, "sim": 2, "offline": 3}
 _MODE_NAMES: Dict[int, str] = {0: "transition", 1: "online", 2: "sim", 3: "offline"}
+_HOME_FINISHED = 0x40      # DESCRIPTION USBC.rtf: 0xFF started, 1..8 axis, 0x40 ended
 _ROBOT, _ALL = ord("A"), ord("&")
 
 
@@ -71,6 +72,7 @@ class Controller:
     Example:
         with Controller(mode="sim") as asrs:
             asrs.control_on()
+            asrs.home()
             print(asrs.position().joints)
 
     mode: "sim" (no hardware), "online" (real controller), "offline"
@@ -101,6 +103,7 @@ class Controller:
         self.errors = []
         self._callbacks: List[Any] = []
         self._init_done = False
+        self._home_codes: List[int] = []
         self._open = False
         self.num_axes = 4
 
@@ -184,6 +187,12 @@ class Controller:
     def stop(self) -> None:
         self._f.Stop(_ALL)
 
+    def home(self, timeout: float = 180) -> None:
+        self._require_motion()
+        self._home_codes.clear()
+        self._check(self._f.Home(_ROBOT, self._cb(_dll.ByteFn(self._on_home))), "Home")
+        self._wait(lambda: _HOME_FINISHED in self._home_codes, timeout, "homing")
+
     def speed(self, percent: float) -> None:
         self._check(self._f.Speed(_ROBOT, max(1, min(100, int(percent)))), "Speed")
 
@@ -203,6 +212,9 @@ class Controller:
             info = ctypes.cast(ptr, ctypes.POINTER(_dll.ErrorInfo)).contents
             self.errors.append(ControllerError(
                 info.lNumber, ord(info.cAxis), info.cOptional.decode("ascii", "replace")))
+
+    def _on_home(self, code: Any) -> None:
+        self._home_codes.append(int(code[0]))
 
     def _pump(self, seconds: float) -> None:
         end = time.time() + seconds

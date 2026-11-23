@@ -4,6 +4,7 @@
 
     with Controller(mode="sim") as asrs:
         asrs.control_on()
+        asrs.home()
         print(asrs.position().joints)
 
 Requires Windows, 32-bit Python, and SCORBASE installed. Run

@@ -11,6 +11,7 @@ TOTAL_AXES = 8
 RobotData = c_long * TOTAL_AXES
 
 VoidPtrFn = CFUNCTYPE(None, c_void_p)               # init end, errors
+ByteFn = CFUNCTYPE(None, POINTER(c_ubyte))          # homing / motion codes
 
 
 class ErrorInfo(Structure):        # Extern.h (ANSI build: TCHAR is char)
@@ -44,6 +45,7 @@ FUNCTIONS: Dict[str, Tuple[str, Any, List[Any]]] = {
     "GetCurrentPosition": ("?GetCurrentPosition@@YAHPAY07J00@Z", c_int, [P(RobotData)] * 3),
     "Control":            ("?Control@@YAHEH@Z", c_int, [c_ubyte, c_int]),
     "Stop":               ("?Stop@@YAHE@Z", c_int, [c_ubyte]),
+    "Home":               ("?Home@@YAHEP6AXPAX@Z@Z", c_int, [c_ubyte, CB]),
     "Speed":              ("?Speed@@YAHEJ@Z", c_int, [c_ubyte, c_long]),
 }
 
