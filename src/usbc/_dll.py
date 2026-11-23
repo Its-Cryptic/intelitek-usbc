@@ -50,7 +50,12 @@ FUNCTIONS: Dict[str, Tuple[str, Any, List[Any]]] = {
     "WatchMotion":        ("?WatchMotion@@YAP6AXPAX@ZP6AX0@Z1@Z", c_void_p, [CB, CB]),
     "DefineVector":       ("?DefineVector@@YAHEPADF@Z", c_int, [c_ubyte, c_char_p, c_short]),
     "SetJoints":          ("?SetJoints@@YAHPADFPAJFJ@Z", c_int, [c_char_p, c_short, P(c_long), c_short, c_long]),
+    "Teach":              ("?Teach@@YAHPADFPAJFJ@Z", c_int, [c_char_p, c_short, P(c_long), c_short, c_long]),
     "MoveJoint":          ("?MoveJoint@@YAHPADF0F@Z", c_int, [c_char_p, c_short, c_char_p, c_short]),
+    "MoveLinear":         ("?MoveLinear@@YAHPADF0F@Z", c_int, [c_char_p, c_short, c_char_p, c_short]),
+    "EnterManual":        ("?EnterManual@@YAHF@Z", c_int, [c_short]),
+    "MoveManual":         ("?MoveManual@@YAHEJ@Z", c_int, [c_ubyte, c_long]),
+    "CloseManual":        ("?CloseManual@@YAHXZ", c_int, []),
 }
 
 

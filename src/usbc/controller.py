@@ -23,7 +23,7 @@ _MODES: Dict[str, int] = {"default": 0, "online": 1, "sim": 2, "offline": 3}
 _MODE_NAMES: Dict[int, str] = {0: "transition", 1: "online", 2: "sim", 3: "offline"}
 _HOME_FINISHED = 0x40      # DESCRIPTION USBC.rtf: 0xFF started, 1..8 axis, 0x40 ended
 _ROBOT, _ALL = ord("A"), ord("&")
-_ABS_JOINT = 0
+_ABS_JOINT, _ABS_XYZ = 0, 1
 _VECTOR = b"PYUSBC"
 
 
@@ -222,6 +222,23 @@ class Controller:
         joints = self.position().joints
         joints[axis - 1] += int(delta)
         self.move_joints(joints, wait, timeout)
+
+    def move_xyz(self, xyz: Sequence[int], linear: bool = False, wait: bool = True,
+                 timeout: float = 120) -> None:
+        self._require_motion()
+        coords = (c_long * len(xyz))(*[int(v) for v in xyz])
+        self._check(self._f.Teach(_VECTOR, 1, coords, len(xyz), _ABS_XYZ),
+                    "Teach (point outside the workspace?)")
+        self._start_move(self._f.MoveLinear if linear else self._f.MoveJoint, wait, timeout)
+
+    def jog(self, axis: int, velocity: int, seconds: float) -> None:
+        self._require_motion()
+        self._check(self._f.EnterManual(0), "EnterManual")  # 0 = encoder mode
+        try:
+            self._f.MoveManual(axis, int(velocity))
+            self.wait(seconds)
+        finally:
+            self._f.CloseManual()
 
     def wait_motion(self, timeout: float = 120) -> None:
         self._wait(lambda: self._motion_done, timeout, "motion")
