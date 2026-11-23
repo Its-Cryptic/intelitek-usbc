@@ -3,8 +3,8 @@ from __future__ import annotations
 import ctypes
 import os
 from typing import Any, Dict, List, Tuple
-from ctypes import (CFUNCTYPE, POINTER, Structure, c_char, c_int, c_long,
-                    c_short, c_ubyte, c_ulong, c_void_p)
+from ctypes import (CFUNCTYPE, POINTER, Structure, c_char, c_char_p, c_int,
+                    c_long, c_short, c_ubyte, c_ulong, c_void_p)
 from types import SimpleNamespace
 
 TOTAL_AXES = 8
@@ -47,6 +47,10 @@ FUNCTIONS: Dict[str, Tuple[str, Any, List[Any]]] = {
     "Stop":               ("?Stop@@YAHE@Z", c_int, [c_ubyte]),
     "Home":               ("?Home@@YAHEP6AXPAX@Z@Z", c_int, [c_ubyte, CB]),
     "Speed":              ("?Speed@@YAHEJ@Z", c_int, [c_ubyte, c_long]),
+    "WatchMotion":        ("?WatchMotion@@YAP6AXPAX@ZP6AX0@Z1@Z", c_void_p, [CB, CB]),
+    "DefineVector":       ("?DefineVector@@YAHEPADF@Z", c_int, [c_ubyte, c_char_p, c_short]),
+    "SetJoints":          ("?SetJoints@@YAHPADFPAJFJ@Z", c_int, [c_char_p, c_short, P(c_long), c_short, c_long]),
+    "MoveJoint":          ("?MoveJoint@@YAHPADF0F@Z", c_int, [c_char_p, c_short, c_char_p, c_short]),
 }
 
 

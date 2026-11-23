@@ -5,6 +5,7 @@
     with Controller(mode="sim") as asrs:
         asrs.control_on()
         asrs.home()
+        asrs.move_relative(axis=1, delta=10000)
         print(asrs.position().joints)
 
 Requires Windows, 32-bit Python, and SCORBASE installed. Run

@@ -5,10 +5,10 @@ import os
 import shutil
 import sys
 import time
-from ctypes import byref, c_void_p
+from ctypes import byref, c_long, c_void_p
 from types import TracebackType
 from typing import (Any, Callable, Dict, List, Literal, NamedTuple, NoReturn,
-                    Optional, Type, TypedDict)
+                    Optional, Sequence, Type, TypedDict)
 
 from . import _dll
 from .errors import (CallFailed, ConfigNotFound, ControllerError,
@@ -23,6 +23,8 @@ _MODES: Dict[str, int] = {"default": 0, "online": 1, "sim": 2, "offline": 3}
 _MODE_NAMES: Dict[int, str] = {0: "transition", 1: "online", 2: "sim", 3: "offline"}
 _HOME_FINISHED = 0x40      # DESCRIPTION USBC.rtf: 0xFF started, 1..8 axis, 0x40 ended
 _ROBOT, _ALL = ord("A"), ord("&")
+_ABS_JOINT = 0
+_VECTOR = b"PYUSBC"
 
 
 class Position(NamedTuple):
@@ -73,6 +75,7 @@ class Controller:
         with Controller(mode="sim") as asrs:
             asrs.control_on()
             asrs.home()
+            asrs.move_relative(axis=1, delta=10000)
             print(asrs.position().joints)
 
     mode: "sim" (no hardware), "online" (real controller), "offline"
@@ -103,6 +106,7 @@ class Controller:
         self.errors = []
         self._callbacks: List[Any] = []
         self._init_done = False
+        self._motion_done = True
         self._home_codes: List[int] = []
         self._open = False
         self.num_axes = 4
@@ -120,6 +124,9 @@ class Controller:
                 f"Details may be in {os.path.join(config_dir(), 'USBC.LOG')}")
         self._open = True
         self._wait(lambda: self._init_done, timeout, "initialization")
+
+        self._f.WatchMotion(self._cb(_dll.ByteFn(self._on_motion_end)), None)
+        self._f.DefineVector(_ROBOT, _VECTOR, 10)  # target points live here
 
         config = _dll.ConfigData()
         self._f.GetConfig(byref(config))
@@ -199,6 +206,26 @@ class Controller:
     def wait(self, seconds: float) -> None:
         self._pump(seconds)
 
+    # ---------------------------------------------------------------- motion
+    def move_joints(self, joints: Sequence[int], wait: bool = True,
+                    timeout: float = 120) -> None:
+        self._require_motion()
+        if len(joints) != self.num_axes:
+            raise ValueError(f"expected {self.num_axes} joint values, got {len(joints)}")
+        coords = (c_long * self.num_axes)(*[int(j) for j in joints])
+        self._check(self._f.SetJoints(_VECTOR, 1, coords, self.num_axes, _ABS_JOINT),
+                    "SetJoints (target outside limits?)")
+        self._start_move(self._f.MoveJoint, wait, timeout)
+
+    def move_relative(self, axis: int, delta: int, wait: bool = True,
+                      timeout: float = 120) -> None:
+        joints = self.position().joints
+        joints[axis - 1] += int(delta)
+        self.move_joints(joints, wait, timeout)
+
+    def wait_motion(self, timeout: float = 120) -> None:
+        self._wait(lambda: self._motion_done, timeout, "motion")
+
     # ------------------------------------------------------------- internals
     def _cb(self, fn: Any) -> c_void_p:
         self._callbacks.append(fn)
@@ -212,6 +239,9 @@ class Controller:
             info = ctypes.cast(ptr, ctypes.POINTER(_dll.ErrorInfo)).contents
             self.errors.append(ControllerError(
                 info.lNumber, ord(info.cAxis), info.cOptional.decode("ascii", "replace")))
+
+    def _on_motion_end(self, _: Any) -> None:
+        self._motion_done = True
 
     def _on_home(self, code: Any) -> None:
         self._home_codes.append(int(code[0]))
@@ -233,6 +263,14 @@ class Controller:
             if time.time() > end:
                 raise Timeout(f"timed out after {timeout} s waiting for {what}")
             self._pump(0.02)
+
+    def _start_move(self, move_fn: Any, wait: bool, timeout: float) -> None:
+        self._motion_done = False
+        if not move_fn(_VECTOR, 1, None, 0):
+            self._motion_done = True
+            self._raise_last_error("Move refused (control off, not homed, or out of range?)")
+        if wait:
+            self.wait_motion(timeout)
 
     def _require_motion(self) -> None:
         if not self.allow_motion:
