@@ -57,6 +57,8 @@ FUNCTIONS: Dict[str, Tuple[str, Any, List[Any]]] = {
     "EnterManual":        ("?EnterManual@@YAHF@Z", c_int, [c_short]),
     "MoveManual":         ("?MoveManual@@YAHEJ@Z", c_int, [c_ubyte, c_long]),
     "CloseManual":        ("?CloseManual@@YAHXZ", c_int, []),
+    "WatchJoint":         ("?WatchJoint@@YAHP6AXPAX@Z@Z", c_int, [CB]),
+    "CloseWatchJoint":    ("?CloseWatchJoint@@YAHXZ", c_int, []),
     "ShowJoint":          ("?ShowJoint@@YAHP6AXPAX@Z@Z", c_int, [CB]),
     "CloseJoint":         ("?CloseJoint@@YAHXZ", c_int, []),
     "ShowEnco":           ("?ShowEnco@@YAHP6AXPAX@Z@Z", c_int, [CB]),

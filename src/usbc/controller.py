@@ -122,6 +122,7 @@ class Controller:
         self._init_done = False
         self._motion_done = True
         self._home_codes: List[int] = []
+        self._joint_listeners: List[Callable[[Sample], None]] = []
         self._open = False
         self.num_axes = 4
 
@@ -140,6 +141,7 @@ class Controller:
         self._wait(lambda: self._init_done, timeout, "initialization")
 
         self._f.WatchMotion(self._cb(_dll.ByteFn(self._on_motion_end)), None)
+        self._f.WatchJoint(self._cb(_dll.LongArrayFn(self._on_joint)))
         self._f.DefineVector(_ROBOT, _VECTOR, 10)  # target points live here
 
         config = _dll.ConfigData()
@@ -162,6 +164,7 @@ class Controller:
         try:
             self._f.Stop(_ALL)
             self._f.Control(_ALL, 0)
+            self._f.CloseWatchJoint()
         finally:
             self._f.CloseUSBC()
             self._open = False
@@ -276,6 +279,9 @@ class Controller:
         finally:
             getattr(self._f, close)()
 
+    def on_joints(self, callback: Callable[[Sample], None]) -> None:
+        self._joint_listeners.append(callback)
+
     def wait(self, seconds: float) -> None:
         self._pump(seconds)
 
@@ -298,6 +304,12 @@ class Controller:
 
     def _on_home(self, code: Any) -> None:
         self._home_codes.append(int(code[0]))
+
+    def _on_joint(self, ptr: Any) -> None:
+        if self._joint_listeners:
+            sample = Sample(time.time(), [ptr[i] for i in range(self.num_axes)])
+            for listener in self._joint_listeners:
+                listener(sample)
 
     def _pump(self, seconds: float) -> None:
         end = time.time() + seconds
