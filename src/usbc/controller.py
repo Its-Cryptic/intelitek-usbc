@@ -5,10 +5,11 @@ import os
 import shutil
 import sys
 import time
+from collections import deque
 from ctypes import byref, c_long, c_void_p
 from types import TracebackType
-from typing import (Any, Callable, Dict, List, Literal, NamedTuple, NoReturn,
-                    Optional, Sequence, Type, TypedDict)
+from typing import (Any, Callable, Deque, Dict, Iterator, List, Literal,
+                    NamedTuple, NoReturn, Optional, Sequence, Type, TypedDict)
 
 from . import _dll
 from .errors import (CallFailed, ConfigNotFound, ControllerError,
@@ -18,9 +19,17 @@ SCORBASE_BIN = r"C:\Intelitek\SCORBASE\BIN"
 ASRS2_36 = 236
 
 Mode = Literal["default", "online", "sim", "offline"]
+StreamKind = Literal["joints", "encoders", "xyz", "position_error", "torque"]
 
 _MODES: Dict[str, int] = {"default": 0, "online": 1, "sim": 2, "offline": 3}
 _MODE_NAMES: Dict[int, str] = {0: "transition", 1: "online", 2: "sim", 3: "offline"}
+_STREAMS: Dict[str, "tuple[str, str]"] = {
+    "joints": ("ShowJoint", "CloseJoint"),
+    "encoders": ("ShowEnco", "CloseEnco"),
+    "xyz": ("ShowXYZ", "CloseXYZ"),
+    "position_error": ("ShowPositErr", "ClosePositErr"),
+    "torque": ("ShowTorque", "CloseTorque"),
+}
 _HOME_FINISHED = 0x40      # DESCRIPTION USBC.rtf: 0xFF started, 1..8 axis, 0x40 ended
 _ROBOT, _ALL = ord("A"), ord("&")
 _ABS_JOINT, _ABS_XYZ = 0, 1
@@ -31,6 +40,11 @@ class Position(NamedTuple):
     encoders: List[int]   # encoder counts, one per robot axis
     joints: List[int]     # joint values, one per robot axis
     xyz: List[int]        # x, y, z, pitch, roll
+
+
+class Sample(NamedTuple):
+    time: float           # time.time() when it arrived
+    values: List[int]
 
 
 class ControllerConfig(TypedDict):
@@ -203,9 +217,6 @@ class Controller:
     def speed(self, percent: float) -> None:
         self._check(self._f.Speed(_ROBOT, max(1, min(100, int(percent)))), "Speed")
 
-    def wait(self, seconds: float) -> None:
-        self._pump(seconds)
-
     # ---------------------------------------------------------------- motion
     def move_joints(self, joints: Sequence[int], wait: bool = True,
                     timeout: float = 120) -> None:
@@ -242,6 +253,31 @@ class Controller:
 
     def wait_motion(self, timeout: float = 120) -> None:
         self._wait(lambda: self._motion_done, timeout, "motion")
+
+    # ------------------------------------------------------------ streaming
+    def stream(self, kind: StreamKind = "joints",
+               seconds: Optional[float] = None) -> Iterator[Sample]:
+        show, close = _STREAMS[kind]
+        buffer: Deque[Sample] = deque()
+        n = 5 if kind == "xyz" else self.num_axes
+
+        def on_values(p: Any) -> None:
+            buffer.append(Sample(time.time(), [p[i] for i in range(n)]))
+
+        cb = self._cb(_dll.LongArrayFn(on_values))
+        args = (_ROBOT, cb) if kind == "torque" else (cb,)
+        self._check(getattr(self._f, show)(*args), show)
+        end = None if seconds is None else time.time() + seconds
+        try:
+            while end is None or time.time() < end:
+                self._pump(0.01)
+                while buffer:
+                    yield buffer.popleft()
+        finally:
+            getattr(self._f, close)()
+
+    def wait(self, seconds: float) -> None:
+        self._pump(seconds)
 
     # ------------------------------------------------------------- internals
     def _cb(self, fn: Any) -> c_void_p:

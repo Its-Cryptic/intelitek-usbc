@@ -11,6 +11,7 @@ TOTAL_AXES = 8
 RobotData = c_long * TOTAL_AXES
 
 VoidPtrFn = CFUNCTYPE(None, c_void_p)               # init end, errors
+LongArrayFn = CFUNCTYPE(None, POINTER(c_long))      # RobotData (joints, enc, xyz ...)
 ByteFn = CFUNCTYPE(None, POINTER(c_ubyte))          # homing / motion codes
 
 
@@ -56,6 +57,16 @@ FUNCTIONS: Dict[str, Tuple[str, Any, List[Any]]] = {
     "EnterManual":        ("?EnterManual@@YAHF@Z", c_int, [c_short]),
     "MoveManual":         ("?MoveManual@@YAHEJ@Z", c_int, [c_ubyte, c_long]),
     "CloseManual":        ("?CloseManual@@YAHXZ", c_int, []),
+    "ShowJoint":          ("?ShowJoint@@YAHP6AXPAX@Z@Z", c_int, [CB]),
+    "CloseJoint":         ("?CloseJoint@@YAHXZ", c_int, []),
+    "ShowEnco":           ("?ShowEnco@@YAHP6AXPAX@Z@Z", c_int, [CB]),
+    "CloseEnco":          ("?CloseEnco@@YAHXZ", c_int, []),
+    "ShowXYZ":            ("?ShowXYZ@@YAHP6AXPAX@Z@Z", c_int, [CB]),
+    "CloseXYZ":           ("?CloseXYZ@@YAHXZ", c_int, []),
+    "ShowPositErr":       ("?ShowPositErr@@YAHP6AXPAX@Z@Z", c_int, [CB]),
+    "ClosePositErr":      ("?ClosePositErr@@YAHXZ", c_int, []),
+    "ShowTorque":         ("?ShowTorque@@YAHEP6AXPAX@Z@Z", c_int, [c_ubyte, CB]),
+    "CloseTorque":        ("?CloseTorque@@YAHXZ", c_int, []),
 }
 
 

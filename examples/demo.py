@@ -13,3 +13,6 @@ with Controller(mode="sim") as asrs:
     asrs.move_relative(axis=1, delta=10000)
 
     print("End: ", asrs.position().joints)
+
+    for sample in asrs.stream("joints", seconds=2):
+        print(f"{sample.time:.3f}  {sample.values}")
