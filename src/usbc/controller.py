@@ -57,6 +57,10 @@ class ControllerConfig(TypedDict):
 
 
 def config_dir() -> str:
+    if sys.platform == "win32":
+        buf = ctypes.create_unicode_buffer(2**15)
+        if ctypes.windll.kernel32.GetModuleFileNameW(None, buf, len(buf)):
+            return os.path.dirname(buf.value)
     return os.path.dirname(sys.executable)
 
 
