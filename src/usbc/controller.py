@@ -111,8 +111,7 @@ class Controller:
         if sys.platform != "win32" or ctypes.sizeof(c_void_p) != 4:
             raise OSError("USBC.dll needs Windows and 32-bit Python (py -3-32).")
         if not os.path.exists(os.path.join(config_dir(), "USBC.INI")):
-            raise ConfigNotFound(
-                f"No USBC.INI in {config_dir()}. Run usbc.setup_config() once.")
+            setup_config(dll_dir)
         if mode not in _MODES:
             raise ValueError(f"mode must be one of {list(_MODES)}")
 
